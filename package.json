@@ -23,7 +23,8 @@
     "videos:optimize": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/optimize-videos.ts",
     "seo:keywords": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seo-keywords.ts",
     "seo:drafts": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seo-drafts.ts",
-    "seo:area": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seo-area.ts"
+    "seo:area": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/seo-area.ts",
+    "products:datasheets": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/product-datasheets.ts"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
