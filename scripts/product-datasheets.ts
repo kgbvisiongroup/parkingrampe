@@ -10,6 +10,9 @@
  *   --force          also replace datasheets that are already set in the CMS
  *   --manuals        also add the installation manual (PDF) under "Ostali dokumenti"
  *   --only=CODE,...  run only for these product codes (e.g. --only=KSUN5024EK,ALT4K)
+ *   --dir=FOLDER     take the PDFs from a folder on the server instead of keyautomation.com.
+ *                    Name each file by product code (ALT4K.pdf), motor code (SUN5024.pdf, also
+ *                    used for its kits) or series (TURBO-S.pdf, SUN.pdf, RAY.pdf, STORM.pdf…).
  *
  * How a product is matched:
  *   1. its page on keyautomation.com is found by product code (page address ends in the code,
@@ -26,6 +29,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
 import config from '../src/payload.config'
+import { seriesFromCode } from '../src/lib/series'
 
 const SITE = (process.env.KEY_SITE || 'https://keyautomation.com').replace(/\/$/, '')
 const UA = 'Mozilla/5.0 (compatible; parkingrampe.rs datasheet import; +https://parkingrampe.rs)'
@@ -35,6 +39,7 @@ const args = process.argv.slice(2)
 const DRY = args.includes('--dry-run')
 const FORCE = args.includes('--force')
 const MANUALS = args.includes('--manuals')
+const DIR = args.find((a) => a.startsWith('--dir='))?.slice(6)
 const ONLY = new Set(
   (args.find((a) => a.startsWith('--only='))?.slice(7) ?? '')
     .split(',')
@@ -221,9 +226,13 @@ async function pdfMedia(payload: Payload, url: string, alt: { sr: string; en: st
     mediaCache.set(name, existing.docs[0].id as number)
     return existing.docs[0].id as number
   }
-  const res = await get(url)
-  if (!res) throw new Error(`ne mogu da preuzmem ${url}`)
-  const data = Buffer.from(await res.arrayBuffer())
+  let data: Buffer
+  if (!/^https?:/i.test(url)) data = fs.readFileSync(url)
+  else {
+    const res = await get(url)
+    if (!res) throw new Error(`ne mogu da preuzmem ${url}`)
+    data = Buffer.from(await res.arrayBuffer())
+  }
   if (data.subarray(0, 4).toString() !== '%PDF') throw new Error(`${url} nije PDF`)
   const doc = await payload.create({
     collection: 'media',
@@ -243,6 +252,8 @@ async function run() {
   const { docs } = await payload.find({ collection: 'products', locale: 'sr', depth: 0, limit: 2000, pagination: false })
   const products = docs.filter((p) => p.code && (!ONLY.size || ONLY.has(norm(p.code))))
   console.log(`Proizvoda sa šifrom: ${products.length}${DRY ? ' (probni rad – ništa se ne menja)' : ''}`)
+
+  if (DIR) return runFromFolder(payload, products)
 
   const manualFile = path.resolve('scripts/catalog/datasheets.json')
   const manual: Record<string, string> = fs.existsSync(manualFile)
@@ -371,6 +382,50 @@ async function run() {
   )
   console.log(`Izveštaj: ${path.relative(process.cwd(), out)}`)
   if (notFound) console.log('Za proizvode koji nisu nađeni upišite link ka PDF-u u scripts/catalog/datasheets.json i pokrenite ponovo.')
+  process.exit(0)
+}
+
+/** --dir mode: PDFs named by product code, motor code or series. */
+async function runFromFolder(payload: Payload, products: Awaited<ReturnType<Payload['find']>>['docs']) {
+  const dir = path.resolve(DIR!)
+  if (!fs.existsSync(dir)) {
+    console.log(`Folder ${dir} ne postoji.`)
+    process.exit(1)
+  }
+  const files = new Map<string, string>()
+  for (const f of fs.readdirSync(dir)) if (/\.pdf$/i.test(f)) files.set(norm(f.replace(/\.pdf$/i, '')), path.join(dir, f))
+  console.log(`PDF fajlova u ${dir}: ${files.size}`)
+  const used = new Set<string>()
+  let attached = 0, kept = 0, notFound = 0
+  const missing: string[] = []
+  for (const p of products as { id: number; code: string; datasheet?: unknown; series?: string | null }[]) {
+    const code = p.code.trim()
+    const series = p.series?.trim() || seriesFromCode(code)
+    const motor = motorOfKit(code)
+    const keys: [string, string][] = [[norm(code), 'šifra'], ...(motor ? [[norm(motor), `motor ${motor}`] as [string, string]] : []), ...(series ? [[norm(series), `serija ${series}`] as [string, string]] : [])]
+    const hit = keys.find(([k]) => files.has(k))
+    if (!hit) {
+      notFound++
+      missing.push(code)
+      continue
+    }
+    const file = files.get(hit[0])!
+    used.add(file)
+    if (p.datasheet && !FORCE) {
+      kept++
+      continue
+    }
+    const label = series ? `Key ${series}` : code
+    if (!DRY) {
+      const id = await pdfMedia(payload, file, { sr: `Datasheet – ${label} (Key Automation)`, en: `Datasheet – ${label} (Key Automation)` })
+      await payload.update({ collection: 'products', id: p.id, data: { datasheet: id } })
+    }
+    attached++
+    console.log(`  ${code.padEnd(14)} ${DRY ? 'biće dodat' : 'dodat'}  ${path.basename(file)}  (${hit[1]})`)
+  }
+  for (const f of files.values()) if (!used.has(f)) console.log(`  nije upotrebljen: ${path.basename(f)} (ime ne odgovara nijednoj šifri ni seriji)`)
+  console.log(`\n${DRY ? 'Biće dodato' : 'Dodato'}: ${attached}, već ima: ${kept}, bez PDF-a: ${notFound}`)
+  if (missing.length) console.log(`Bez PDF-a: ${missing.join(', ')}`)
   process.exit(0)
 }
 

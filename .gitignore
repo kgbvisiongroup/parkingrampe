@@ -45,3 +45,4 @@ media/
 
 # Datasheet import report
 scripts/catalog/datasheets-izvestaj.csv
+datasheets/
