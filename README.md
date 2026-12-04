@@ -55,6 +55,18 @@ Uz sajt je već uvezen vaš Key Automation katalog: 100 proizvoda sa slikama u 2
 
 Na proizvodu, u tabu **Specifikacija**, je polje **Datasheet (PDF)**. Kada ga dodate, na strani proizvoda se pojavi dugme „Preuzmite datasheet (PDF)”. Ako ga nema, dugme se ne prikazuje.
 
+Datasheet-ove sa keyautomation.com za sve proizvode odjednom ubacujete na serveru:
+
+```bash
+npm run products:datasheets -- --dry-run   # samo prikaže šta će biti dodato
+npm run products:datasheets                # doda datasheet svakom proizvodu
+npm run products:datasheets -- --manuals   # doda i uputstvo za ugradnju (Ostali dokumenti)
+```
+
+Skripta po šifri nađe stranicu proizvoda na keyautomation.com (komplet bez svoje strane uzima datasheet svog motora, npr. KSUN5024EK → SUN5024), preuzme engleski PDF i zakači ga. Isti PDF za celu seriju se ubacuje samo jednom. Proizvodi koji već imaju datasheet se preskaču (`--force` ih menja), a `--only=KSUN5024EK,ALT4K` radi samo za navedene šifre. Na kraju upiše izveštaj u `scripts/catalog/datasheets-izvestaj.csv`. Ako neki proizvod nije nađen, upišite link ka PDF-u u `scripts/catalog/datasheets.json` (npr. `{ "CF3": "https://…/CF3_EN.pdf" }`) i pokrenite ponovo.
+
+Ako keyautomation.com ne pušta automatsko preuzimanje, PDF-ove skinite ručno u pregledaču, stavite ih u folder `datasheets/` na serveru i pokrenite `npm run products:datasheets -- --dir=datasheets --dry-run`, pa bez `--dry-run`. Fajl nazovite po šifri (`ALT4K.pdf`), po motoru (`SUN5024.pdf` važi i za komplet KSUN5024EK) ili po seriji (`TURBO-S.pdf`, `SUN.pdf`, `RAY.pdf`, `STORM.pdf`, `ALT.pdf`).
+
 ### Pretraga
 
 Pretraga u zaglavlju prikazuje rezultate dok kucate. Traži po šifri (sa crticom ili bez nje), nazivu, opisu i kategoriji. Ne razlikuje velika i mala slova ni č/ć/š/ž/đ. Razume i padeže: „fotoćelije” nalazi „fotoćelija”, a „rampa” nalazi „rampe”.

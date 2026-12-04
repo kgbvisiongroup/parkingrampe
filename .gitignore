@@ -42,3 +42,7 @@ media/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Datasheet import report
+scripts/catalog/datasheets-izvestaj.csv
+datasheets/
